@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weighbridge Dashboard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Weighbridge Dashboard</h1>
+    <div class="sub" id="updated">Loading…</div>
+  </div>
+  <form id="filters">
+    <label>From <input type="date" name="from"></label>
+    <label>To <input type="date" name="to"></label>
+    <label>Direction
+      <select name="direction"><option value="">All</option><option value="IN">IN (receipts)</option><option value="OUT">OUT (dispatch)</option></select>
+    </label>
+    <label>Product <select name="product"><option value="">All</option></select></label>
+    <label>Supplier / Estate <select name="supplier"><option value="">All</option></select></label>
+    <label class="chk"><input type="checkbox" id="auto" checked> Auto-refresh 30s</label>
+  </form>
+</header>
+
+<div id="error" hidden></div>
+
+<section class="kpis" id="kpis"></section>
+
+<section class="grid">
+  <div class="card wide">
+    <h2>Daily net weight (kg) <span class="legend"><i class="c1"></i>IN <i class="c2"></i>OUT</span></h2>
+    <div id="trend" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>Net weight by product</h2>
+    <div id="products"></div>
+  </div>
+  <div class="card">
+    <h2>Vehicle arrivals by hour</h2>
+    <div id="hourly" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>Top suppliers / estates</h2>
+    <table id="suppliers"></table>
+  </div>
+  <div class="card">
+    <h2>Vehicles on site now <span class="badge" id="onsite-count"></span></h2>
+    <table id="onsite"></table>
+  </div>
+  <div class="card full">
+    <h2>Recent tickets</h2>
+    <div class="scroll"><table id="recent"></table></div>
+  </div>
+</section>
+<div id="tip"></div>
+<script src="app.js"></script>
+</body>
+</html>
