@@ -71,11 +71,28 @@ the same API, or a database view that joins them, so the dashboard still makes a
 
 Cancelled or void tickets are excluded everywhere.
 
-## Deploy for employees
-**On a Windows PC or server on the LAN:** install Python 3.10+, copy this folder, set the variables,
-and run `python server.py` as a service, either with NSSM or as a Task Scheduler task set to "At startup".
+## Host on a local Windows server (LAN)
+1. **Install Python 3.12** from python.org. In the installer, choose *Customize* and tick
+   **"Install for all users"** and **"Add Python to environment variables"**.
+2. **Copy the code** to `C:\PlantationDashboard\` so that `server.py` is in
+   `C:\PlantationDashboard\weighbridge-dashboard\`.
+3. **Test with demo data.** In Command Prompt:
+   `cd C:\PlantationDashboard\weighbridge-dashboard`, then `python seed_demo_data.py`, then `python server.py`.
+   Open http://localhost:8050 and press Ctrl+C to stop.
+4. **Settings:** copy `.env.example` to `.env` and fill in the source, the API token or database connection, and the port.
+5. **Open the firewall** for staff PCs. In PowerShell (run as Administrator):
+   `New-NetFirewallRule -DisplayName "Plantation Dashboard" -Direction Inbound -Protocol TCP -LocalPort 8050 -Action Allow -Profile Domain,Private`
+6. **Start automatically with Windows.** In Command Prompt (run as Administrator):
+   `schtasks /Create /TN "Plantation Dashboard" /TR "C:\PlantationDashboard\weighbridge-dashboard\start-dashboard.bat" /SC ONSTART /RU SYSTEM /F`
+   then `schtasks /Run /TN "Plantation Dashboard"`. Logs are written to `logs\server.log`.
+7. **Share the link.** Run `ipconfig` to find the server's IPv4 address; staff open `http://<that-ip>:8050`.
+   Ask IT for a **fixed IP**, and ideally a DNS name such as `plantation.company.local`.
 
-**On a Linux server with Docker (recommended):**
+To **update**, copy the new files over the old ones (keep `.env`), then run
+`schtasks /End /TN "Plantation Dashboard"` and `schtasks /Run /TN "Plantation Dashboard"`.
+
+## Host on a local Linux server
+Either use Docker:
 ```bash
 cp .env.example .env
 ```
@@ -83,13 +100,14 @@ Edit `.env` (source, token, and `DASHBOARD_HOST=plantation.yourcompany.lk`), the
 ```bash
 docker compose up -d --build
 ```
-Caddy serves the dashboard over HTTPS with an automatic certificate. To give staff outside the office
-access, use the company VPN or a zero-trust tunnel such as Cloudflare Tunnel or Entra Application Proxy,
-which also adds company sign-in. Do not open the port directly to the internet: the dashboard has no
-login of its own.
+Caddy then serves the dashboard over HTTPS on ports 80/443. Or run `python3 server.py` as a systemd service.
 
-**Health check:** `GET /api/health` returns 200 when the data source can be reached, so it can be
-plugged into uptime monitoring.
+## Security notes
+- The dashboard has no login of its own. Keep it on the company LAN or VPN; to reach it from outside, use a
+  zero-trust tunnel with company sign-in, such as Cloudflare Tunnel or Entra Application Proxy.
+  Do not port-forward it to the internet.
+- Use a read-only API token or database user. `.env` holds secrets, so do not share it or commit it.
+- **Health check:** `GET /api/health` returns 200 when the data source can be reached.
 
 ## Files
 | File | Purpose |
@@ -101,4 +119,6 @@ plugged into uptime monitoring.
 | `static/` | Dashboard page (HTML, CSS, JS, SVG charts). Replace `static/img/logo.svg` with the official logo |
 | `schema.sql`, `seed_demo_data.py` | Demo database |
 | `tests/` | `python -m pytest tests` |
-| `Dockerfile`, `docker-compose.yml`, `.env.example` | Deployment |
+| `.env.example` | Settings template: copy to `.env` |
+| `start-dashboard.bat` | Windows start script (used by Task Scheduler) |
+| `Dockerfile`, `docker-compose.yml` | Linux / Docker deployment |

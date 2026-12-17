@@ -19,6 +19,21 @@ a test PC and on the production server.
 """
 import os
 
+
+def _load_dotenv(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")):
+    """Read KEY=VALUE lines from .env next to this file (real environment variables win)."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
 SOURCE_TYPE = os.getenv("WB_SOURCE", "sqlite")
 
 # ----------------------------------------------------------------- database
