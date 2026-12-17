@@ -1,144 +1,207 @@
-// Weighbridge dashboard front end - no external libraries.
+// Plantation dashboard front end. Data comes from /api/<page>?year=YYYY.
 const $ = (s) => document.querySelector(s);
-const fmt = (n) => (n == null ? "–" : Number(n).toLocaleString("en-LK", { maximumFractionDigits: 0 }));
-const tonnes = (kg) => (kg >= 10000 ? (kg / 1000).toLocaleString("en-LK", { maximumFractionDigits: 1 }) + " t" : fmt(kg) + " kg");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const tip = $("#tip");
-let timer;
+const num = (n, d = 0) => (n == null ? "–" : Number(n).toLocaleString("en-LK", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const K = Charts.short;
+const kg = (n) => `${K(n)}<small>kg</small>`;
+const lkr = (n) => `${K(n)}<small>LKR</small>`;
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monLabel = (ym) => MON[+ym.slice(5, 7) - 1];
+const dmy = (iso) => (iso ? `${+iso.slice(8, 10)}-${MON[+iso.slice(5, 7) - 1]}-${iso.slice(2, 4)}` : "–");
+const C = { in: "#0d55c9", out: "#a9d4ff", pay: "#1560d4", moist: "#1565d8", bal: "#2e9e3a" };
 
-function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px"; }
-function hideTip() { tip.style.display = "none"; }
+const WOOD_ART = { Gliricidia: "a-gliricidia", Mango: "a-mango", Own: "a-own" };
+let page = "overview", cache = {}, timer, refreshSeconds = 60;
+
+// ------------------------------------------------------------------ boot
+(async function init() {
+  try {
+    const cfg = await (await fetch("/api/config")).json();
+    $("#company").textContent = cfg.company;
+    $("#tagline").textContent = cfg.tagline;
+    refreshSeconds = cfg.refresh_seconds || 60;
+    const sel = $("#year");
+    for (let y = cfg.year; y > cfg.year - 5; y--) sel.add(new Option(y, y));
+  } catch { /* server not reachable: load() shows the error */ }
+  $("#year").addEventListener("change", () => { cache = {}; load(); });
+  addEventListener("hashchange", route);
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => cache[page] && RENDER[page](cache[page]), 150); });
+  document.addEventListener("click", (e) => { const b = e.target.closest("button[data-csv]"); if (b) csv(b.dataset.csv); });
+  $("#supSearch").addEventListener("input", () => cache.suppliers && supTable(cache.suppliers));
+  $("#paySearch").addEventListener("input", () => cache.payments && payTable(cache.payments));
+  $("#payFilter").addEventListener("change", () => cache.payments && payTable(cache.payments));
+  route();
+})();
+
+function route() {
+  page = (location.hash.slice(1) || "overview");
+  if (!RENDER[page]) page = "overview";
+  document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + page));
+  document.querySelectorAll(".sidebar a").forEach((a) => a.classList.toggle("active", a.dataset.page === page));
+  if (cache[page]) RENDER[page](cache[page]);
+  load();
+}
 
 async function load() {
-  const params = new URLSearchParams(new FormData($("#filters")));
+  clearTimeout(timer);
+  const p = page;
   try {
-    const res = await fetch("/api/dashboard?" + params);
+    const res = await fetch(`/api/${p}?year=${$("#year").value || ""}`);
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || res.statusText);
+    cache[p] = d;
     $("#error").hidden = true;
-    render(d);
+    $("#sync").classList.remove("err");
+    $("#sync").textContent = `Synced ${d.generated_at.slice(11, 16)} · auto-refresh ${refreshSeconds}s`;
+    if (p === page) RENDER[p](d);
   } catch (err) {
     $("#error").hidden = false;
     $("#error").textContent = "Could not load data: " + err.message;
+    $("#sync").classList.add("err");
+    $("#sync").textContent = "Data source offline – showing last data";
   }
+  timer = setTimeout(load, refreshSeconds * 1000);
 }
 
-function fillSelect(sel, values) {
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">All</option>' + values.map((v) => `<option>${esc(v)}</option>`).join("");
-  sel.value = values.includes(cur) ? cur : "";
+// --------------------------------------------------------------- overview
+function overview(d) {
+  $("#lastUpdate").textContent = dmy(d.last_update);
+
+  $("#purchTiles").innerHTML = d.purchasing_by_type.map((t, i) => `
+    <div class="tile purch"><div class="t-name">${esc(t.name)}</div>
+      <div class="big">${K(t.kg)}<small>kg</small></div>
+      <svg viewBox="0 0 64 64" class="art-corner ${i === 0 ? "l" : ""}"><use href="#${WOOD_ART[t.name] || "a-own"}"/></svg></div>`).join("");
+
+  $("#supplyRows").innerHTML = d.supply_by_distance.map((s) => `
+    <tr><td>${esc(s.name)}</td><td class="num">${num(s.kg)}</td>
+      <td><div class="bar"><i style="width:${s.pct}%"></i></div></td><td class="num">${Math.round(s.pct)}%</td></tr>`).join("")
+    + `<tr><td class="sub">${dmy(d.last_purchase_date)} total</td><td class="num"><b>${num(d.supply_total_kg)}</b></td><td></td><td></td></tr>`;
+
+  $("#payMade").innerHTML = lkr(d.payment.made);
+  $("#payOut").innerHTML = lkr(d.payment.outstanding);
+  $("#lastCons").innerHTML = kg(d.stock.last_consumption);
+  $("#stockBal").innerHTML = kg(d.stock.balance);
+  $("#lastMoist").textContent = d.moisture.last_pct == null ? "–" : num(d.moisture.last_pct, 2);
+
+  const labels = d.monthly.map((m) => monLabel(m.month));
+  Charts.line($("#chMoist"), { labels, values: d.moisture.monthly.map((m) => m.pct), fmt: (v) => v.toFixed(0) + "%", tipFmt: (v) => v.toFixed(2) + " %" });
+  Charts.bars($("#chStock"), { labels, series: [
+    { name: "Stock In", color: C.in, values: d.monthly.map((m) => m.stock_in) },
+    { name: "Consumption", color: C.out, values: d.monthly.map((m) => m.consumption) }],
+    tipFmt: (v) => num(v) + " kg" });
+  Charts.bars($("#chPay"), { labels, series: [{ name: "Payment Made", color: C.pay, values: d.monthly.map((m) => m.payment_made) }],
+    tipFmt: (v) => "LKR " + num(v) });
+  $("#chPay").insertAdjacentHTML("beforeend", `<div class="legend"><span><i style="background:${C.pay}"></i>Payment Made (LKR)</span></div>`);
+
+  $("#pendCount").textContent = `· ${d.pending.length} unpaid loads`;
+  $("#pendRows").innerHTML = d.pending.map((p) => `
+    <tr title="${esc(p.ticket_no)} · ${esc(p.supplier)}"><td>${esc(p.vehicle_no)}</td><td>${dmy(p.date)}</td>
+      <td class="num">${num(p.kg)}</td><td class="num">${num(p.outstanding)}</td>
+      <td class="c"><span class="status ${p.status}">${p.status}</span></td></tr>`).join("")
+    || `<tr><td colspan="5" class="c sub">No outstanding payments 🎉</td></tr>`;
+  $("#pendKg").textContent = num(d.pending_total.kg);
+  $("#pendAmt").textContent = num(d.pending_total.outstanding);
+
+  $("#annCons").innerHTML = kg(d.annual.consumption);
+  $("#annIn").innerHTML = kg(d.annual.stock_in);
+  $("#annOut").innerHTML = lkr(d.annual.outstanding);
 }
 
-function render(d) {
-  const f = $("#filters");
-  if (!f.from.value) f.from.value = d.range.from;
-  if (!f.to.value) f.to.value = d.range.to;
-  fillSelect(f.product, d.filters.products);
-  fillSelect(f.supplier, d.filters.suppliers);
-  $("#updated").textContent = `Updated ${d.generated_at} · ${d.range.from} → ${d.range.to}`;
-
-  const k = d.kpi;
-  const kpis = [
-    ["Today's net weight", tonnes(k.today_net_kg), `${k.today_trips} completed trips today`],
-    ["Total net weight", tonnes(k.total_net_kg), "completed tickets in range"],
-    ["Completed trips", fmt(k.trips), `${k.cancelled} cancelled`],
-    ["Avg net per day", tonnes(k.avg_net_per_day_kg), "over selected days"],
-    ["Avg turnaround", k.avg_turnaround_min == null ? "–" : k.avg_turnaround_min + " min", "1st → 2nd weighing"],
-    ["Deductions", k.deduction_pct + " %", "water / bag / moisture"],
-    ["On site now", fmt(k.on_site), "open tickets"],
-  ];
-  $("#kpis").innerHTML = kpis.map(([l, v, n]) =>
-    `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
-
-  trendChart(d.trend);
-  hourlyChart(d.hourly);
-  productBars(d.by_product);
-  supplierTable(d.by_supplier);
-  onsiteTable(d.on_site);
-  recentTable(d.recent);
+// -------------------------------------------------------------- suppliers
+function suppliers(d) {
+  const total = d.by_wood_type.reduce((a, b) => a + b.kg, 0) || 1;
+  $("#supTypeTiles").innerHTML = d.by_wood_type.map((t) => `
+    <div class="tile"><svg viewBox="0 0 64 64" class="art"><use href="#${WOOD_ART[t.name] || "a-own"}"/></svg>
+      <div class="t-name">${esc(t.name)}</div><div class="big">${kg(t.kg)}</div><div class="sub">${(100 * t.kg / total).toFixed(1)}% of intake</div></div>`).join("");
+  Charts.hbars($("#chSup"), { items: d.suppliers.slice(0, 10).map((s) => ({ name: s.supplier, value: s.kg })), fmt: (v) => num(v) + " kg" });
+  supTable(d);
 }
 
-function axisMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); return Math.ceil(v / p) * p; }
+function supTable(d) {
+  const q = $("#supSearch").value.toLowerCase();
+  const rows = d.suppliers.filter((s) => !q || s.supplier.toLowerCase().includes(q));
+  table($("#supTable"), [
+    ["Supplier", "supplier"], ["Supply Type", "supply_type"], ["Main Wood", "main_wood_type"], ["Loads", "trips", 1],
+    ["Firewood KG", "kg", 1], ["Avg Moisture %", "moisture_pct", 2], ["Amount (LKR)", "amount", 1],
+    ["Paid (LKR)", "paid", 1], ["Outstanding (LKR)", "outstanding", 1], ["Last Supply", "last_supply", "date"],
+  ], rows, { trips: 1, kg: 1, amount: 1, paid: 1, outstanding: 1 });
+}
 
-function trendChart(rows) {
-  const W = 1000, H = 260, L = 56, B = 24, T = 10, R = 10;
-  const max = axisMax(Math.max(...rows.map((r) => r.in + r.out), 0));
-  const bw = (W - L - R) / Math.max(rows.length, 1);
-  const y = (v) => H - B - (v / max) * (H - B - T);
-  let s = "";
-  for (let i = 0; i <= 4; i++) {
-    const v = (max / 4) * i;
-    s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e8e4"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
-  }
-  rows.forEach((r, i) => {
-    const x = L + i * bw + bw * 0.15, w = bw * 0.7;
-    s += `<g data-i="${i}"><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - B - T}" fill="transparent"/>`;
-    s += `<rect x="${x}" y="${y(r.in)}" width="${w}" height="${H - B - y(r.in)}" fill="var(--c1)"/>`;
-    s += `<rect x="${x}" y="${y(r.in + r.out)}" width="${w}" height="${y(r.in) - y(r.in + r.out)}" fill="var(--c2)"/></g>`;
-    const every = Math.ceil(rows.length / 10);
-    if (i % every === 0) s += `<text x="${x + w / 2}" y="${H - 6}" text-anchor="middle">${r.date.slice(5)}</text>`;
+// --------------------------------------------------------------- payments
+function payments(d) {
+  const c = d.counts;
+  $("#payTiles").innerHTML = `
+    <div class="tile"><svg viewBox="0 0 40 40" class="status-ic"><use href="#i-ok"/></svg><div class="pill">Payment Made</div><div class="big">${lkr(d.made)}</div><div class="sub">${c.Paid || 0} loads fully paid</div></div>
+    <div class="tile"><svg viewBox="0 0 40 40" class="status-ic"><use href="#i-warn"/></svg><div class="pill">Outstanding</div><div class="big">${lkr(d.outstanding)}</div><div class="sub">${c.Pending || 0} pending · ${c.Partial || 0} partial</div></div>`;
+  const months = {};
+  d.tickets.forEach((t) => {
+    if (!t.paid) return;
+    const m = (t.payment_date || t.date).slice(0, 7);
+    months[m] = (months[m] || 0) + t.paid;
   });
-  const el = $("#trend");
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${s}</svg>`;
-  el.querySelectorAll("g[data-i]").forEach((g) => {
-    const r = rows[g.dataset.i];
-    g.onmousemove = (e) => showTip(e, `<b>${r.date}</b><br>IN: ${fmt(r.in)} kg<br>OUT: ${fmt(r.out)} kg<br>${r.trips} trips`);
-    g.onmouseleave = hideTip;
+  const keys = Object.keys(months).sort();
+  Charts.bars($("#chPay2"), { labels: keys.map(monLabel), series: [{ name: "Payment Made", color: C.pay, values: keys.map((k) => months[k]) }], tipFmt: (v) => "LKR " + num(v) });
+  payTable(d);
+}
+
+function payTable(d) {
+  const q = $("#paySearch").value.toLowerCase(), st = $("#payFilter").value;
+  const rows = d.tickets.filter((t) => (!st || t.status === st) &&
+    (!q || `${t.vehicle_no} ${t.supplier} ${t.ticket_no}`.toLowerCase().includes(q)));
+  table($("#payTable"), [
+    ["Ticket", "ticket_no"], ["Date", "date", "date"], ["Vehicle No", "vehicle_no"], ["Supplier", "supplier"],
+    ["Firewood KG", "kg", 1], ["Amount (LKR)", "amount", 1], ["Paid (LKR)", "paid", 1], ["Outstanding (LKR)", "outstanding", 1],
+    ["Paid On", "payment_date", "date"], ["Status", "status", "status"],
+  ], rows, { kg: 1, amount: 1, paid: 1, outstanding: 1 });
+}
+
+// ------------------------------------------------------------------ stock
+function stock(d) {
+  const last = d.daily.at(-1) || { balance: d.opening_stock };
+  const tin = d.daily.reduce((a, x) => a + x.stock_in, 0), tout = d.daily.reduce((a, x) => a + x.consumption, 0);
+  $("#lastUpdate").textContent = dmy(last.date);
+  $("#stockTiles").innerHTML = `
+    <div class="tile"><div class="pill">Opening Stock (1 Jan)</div><div class="big">${kg(d.opening_stock)}</div></div>
+    <div class="tile"><svg viewBox="0 0 64 64" class="art"><use href="#a-logs"/></svg><div class="pill">Stock In</div><div class="big">${kg(tin)}</div></div>
+    <div class="tile"><svg viewBox="0 0 64 64" class="art"><use href="#a-tree"/></svg><div class="pill">Consumption</div><div class="big">${kg(tout)}</div></div>
+    <div class="tile"><div class="pill">Current Stock Balance</div><div class="big">${kg(last.balance)}</div><div class="sub">≈ ${(last.balance / Math.max(1, tout / Math.max(1, d.daily.filter((x) => x.consumption).length))).toFixed(1)} days of consumption</div></div>`;
+  const recent = d.daily.slice(-30);
+  Charts.bars($("#chDaily"), { labels: recent.map((x) => +x.date.slice(8)), valueLabels: false, series: [
+    { name: "Stock In", color: C.in, values: recent.map((x) => x.stock_in) },
+    { name: "Consumption", color: C.out, values: recent.map((x) => x.consumption) }], tipFmt: (v) => num(v) + " kg" });
+  const firstDay = d.daily.findIndex((x) => x.stock_in || x.consumption);
+  const bal = d.daily.slice(Math.max(firstDay, 0));
+  Charts.line($("#chBal"), { labels: bal.map((x) => dmy(x.date).slice(0, -3)), values: bal.map((x) => x.balance), color: C.bal, area: true, dots: false, tipFmt: (v) => num(v) + " kg" });
+  table($("#stockTable"), [["Month", "month", "month"], ["Stock In (kg)", "stock_in", 1], ["Consumption (kg)", "consumption", 1],
+    ["Closing Balance (kg)", "closing_balance", 1], ["Avg Moisture %", "moisture_pct", 2]], d.monthly, { stock_in: 1, consumption: 1 });
+}
+
+const RENDER = { overview, suppliers, payments, stock };
+
+// ---------------------------------------------------------------- helpers
+/** cols: [label, key, type] where type 1 = integer, 2 = 2 decimals, "date", "status". sums: keys to total. */
+function table(tbl, cols, rows, sums = {}) {
+  const sort = tbl._sort;
+  if (sort) rows = [...rows].sort((a, b) => (a[sort.k] > b[sort.k] ? 1 : a[sort.k] < b[sort.k] ? -1 : 0) * sort.dir);
+  const cell = (r, [, k, t]) => t === 1 ? `<td class="num">${num(r[k])}</td>` : t === 2 ? `<td class="num">${r[k] == null ? "–" : num(r[k], 2)}</td>`
+    : t === "month" ? `<td>${MON[+r[k].slice(5, 7) - 1]} ${r[k].slice(0, 4)}</td>` : t === "date" ? `<td>${r[k] ? dmy(r[k]) : "–"}</td>` : t === "status" ? `<td class="c"><span class="status ${esc(r[k])}">${esc(r[k])}</span></td>`
+    : `<td>${esc(r[k])}</td>`;
+  const foot = Object.keys(sums).length ? `<tfoot><tr>${cols.map(([, k], i) => i === 0 ? `<td>Total (${rows.length})</td>`
+    : sums[k] ? `<td class="num">${num(rows.reduce((a, r) => a + (r[k] || 0), 0))}</td>` : "<td></td>").join("")}</tr></tfoot>` : "";
+  tbl.innerHTML = `<thead><tr>${cols.map(([l, k, t]) => `<th class="sortable ${t === 1 || t === 2 ? "num" : ""}" data-k="${k}">${l}${sort && sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${cols.map((c) => cell(r, c)).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}" class="c sub">No rows</td></tr>`}</tbody>${foot}`;
+  tbl.querySelectorAll("th").forEach((th) => th.onclick = () => {
+    tbl._sort = { k: th.dataset.k, dir: sort && sort.k === th.dataset.k ? -sort.dir : (th.classList.contains("num") ? -1 : 1) };
+    RENDER[page](cache[page]);
   });
 }
 
-function hourlyChart(hours) {
-  const W = 500, H = 200, L = 30, B = 22, T = 8;
-  const max = axisMax(Math.max(...hours));
-  const bw = (W - L) / 24, y = (v) => H - B - (v / max) * (H - B - T);
-  let s = `<text x="${L - 4}" y="${y(max) + 4}" text-anchor="end">${max}</text><text x="${L - 4}" y="${H - B}" text-anchor="end">0</text>`;
-  hours.forEach((v, h) => {
-    s += `<rect data-h="${h}" x="${L + h * bw + 2}" y="${y(v)}" width="${bw - 4}" height="${H - B - y(v)}" fill="var(--c1)" rx="2"/>`;
-    if (h % 3 === 0) s += `<text x="${L + h * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${String(h).padStart(2, "0")}</text>`;
-  });
-  const el = $("#hourly");
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${s}</svg>`;
-  el.querySelectorAll("rect[data-h]").forEach((r) => {
-    const h = +r.dataset.h;
-    r.onmousemove = (e) => showTip(e, `${String(h).padStart(2, "0")}:00–${String(h + 1).padStart(2, "0")}:00<br>${hours[h]} vehicles`);
-    r.onmouseleave = hideTip;
-  });
+function csv(id) {
+  const rows = [...document.getElementById(id).querySelectorAll("tr")].map((tr) =>
+    [...tr.children].map((c) => `"${c.textContent.replace(/[▲▼]/g, "").trim().replace(/"/g, '""')}"`).join(","));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv" }));
+  a.download = `${id.replace("Table", "")}-${$("#year").value}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
-
-function productBars(rows) {
-  const max = Math.max(...rows.map((r) => r.net), 1);
-  $("#products").innerHTML = rows.length ? rows.map((r) => `<div class="bar-row"><span>${esc(r.name)}</span>
-     <div class="track"><div class="fill" style="width:${(100 * r.net) / max}%"></div></div><span class="num">${tonnes(r.net)}</span></div>`).join("")
-    : '<div class="empty">No data</div>';
-}
-
-function supplierTable(rows) {
-  $("#suppliers").innerHTML = `<tr><th>Supplier / Estate</th><th class="n">Trips</th><th class="n">Net</th><th class="n">Ded. %</th></tr>` +
-    (rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="n">${r.trips}</td><td class="n">${tonnes(r.net)}</td><td class="n">${r.ded_pct}</td></tr>`).join("")
-      || '<tr><td colspan="4" class="empty">No data</td></tr>');
-}
-
-function minutesSince(ts) { return Math.round((Date.now() - new Date(ts.replace(" ", "T")).getTime()) / 60000); }
-
-function onsiteTable(rows) {
-  $("#onsite-count").textContent = rows.length;
-  $("#onsite").innerHTML = `<tr><th>Vehicle</th><th>Supplier</th><th>Product</th><th class="n">1st weight</th><th class="n">Waiting</th></tr>` +
-    (rows.map((r) => { const m = minutesSince(r.time_in);
-      return `<tr><td>${esc(r.vehicle_no)}</td><td>${esc(r.supplier)}</td><td>${esc(r.product)}</td><td class="n">${fmt(r.first_weight)}</td>
-              <td class="n ${m > 45 ? "late" : ""}">${m} min</td></tr>`; }).join("")
-      || '<tr><td colspan="5" class="empty">No vehicles on site</td></tr>');
-}
-
-function recentTable(rows) {
-  $("#recent").innerHTML = `<tr><th>Ticket</th><th>Time in</th><th>Vehicle</th><th>Supplier</th><th>Division</th><th>Product</th><th>Dir</th>
-     <th class="n">1st (kg)</th><th class="n">2nd (kg)</th><th class="n">Ded. (kg)</th><th class="n">Net (kg)</th><th>Operator</th><th>Status</th></tr>` +
-    rows.map((r) => `<tr><td>${esc(r.ticket_no)}</td><td>${esc(r.time_in.slice(5, 16))}</td><td>${esc(r.vehicle_no)}</td><td>${esc(r.supplier)}</td>
-      <td>${esc(r.division)}</td><td>${esc(r.product)}</td><td>${r.direction}</td><td class="n">${fmt(r.first_weight)}</td>
-      <td class="n">${fmt(r.second_weight)}</td><td class="n">${fmt(r.deduction_kg)}</td><td class="n">${r.status === "OPEN" ? "–" : fmt(r.net_kg)}</td>
-      <td>${esc(r.operator)}</td><td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join("");
-}
-
-function schedule() { clearInterval(timer); if ($("#auto").checked) timer = setInterval(load, 30000); }
-$("#filters").addEventListener("change", (e) => { if (e.target.id === "auto") schedule(); else load(); });
-schedule();
-load();

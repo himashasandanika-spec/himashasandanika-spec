@@ -1,0 +1,6 @@
+.env
+__pycache__
+.pytest_cache
+demo_weighbridge.db
+docs
+tests

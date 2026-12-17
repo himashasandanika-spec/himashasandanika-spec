@@ -1,0 +1,18 @@
+# docker compose up -d --build   ->  https://<server-name>  (Caddy gives automatic HTTPS)
+services:
+  dashboard:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    expose: ["8050"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DASHBOARD_HOST:-localhost} --to dashboard:8050
+    volumes: [caddy_data:/data]
+    depends_on: [dashboard]
+
+volumes:
+  caddy_data:

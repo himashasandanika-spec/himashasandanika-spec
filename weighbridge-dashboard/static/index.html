@@ -3,58 +3,226 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Weighbridge Dashboard</title>
+<title>Plantation Dashboard</title>
+<link rel="icon" href="img/logo.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div>
-    <h1>Weighbridge Dashboard</h1>
-    <div class="sub" id="updated">Loading…</div>
+<header class="topbar">
+  <div class="brand">
+    <img src="img/logo.svg" alt="" class="logo">
+    <div>
+      <div class="company" id="company">VIDULLANKA PLC</div>
+      <div class="tagline" id="tagline">Building on Renewable Energy Sources</div>
+    </div>
   </div>
-  <form id="filters">
-    <label>From <input type="date" name="from"></label>
-    <label>To <input type="date" name="to"></label>
-    <label>Direction
-      <select name="direction"><option value="">All</option><option value="IN">IN (receipts)</option><option value="OUT">OUT (dispatch)</option></select>
-    </label>
-    <label>Product <select name="product"><option value="">All</option></select></label>
-    <label>Supplier / Estate <select name="supplier"><option value="">All</option></select></label>
-    <label class="chk"><input type="checkbox" id="auto" checked> Auto-refresh 30s</label>
-  </form>
+  <div class="title">
+    <svg viewBox="0 0 48 48" class="title-leaf" aria-hidden="true"><use href="#i-leaf"/></svg>
+    <h1>Plantation Dashboard</h1>
+  </div>
+  <div class="updated card-glass">
+    <svg viewBox="0 0 24 24" class="cal" aria-hidden="true"><use href="#i-cal"/></svg>
+    <div>
+      <div class="lbl">Last Update Date</div>
+      <div class="val" id="lastUpdate">–</div>
+    </div>
+    <label class="year">Year <select id="year"></select></label>
+  </div>
 </header>
 
-<div id="error" hidden></div>
+<div class="layout">
+  <nav class="sidebar">
+    <a href="#overview" data-page="overview"><svg viewBox="0 0 24 24"><use href="#i-home"/></svg>Overview</a>
+    <a href="#suppliers" data-page="suppliers"><svg viewBox="0 0 24 24"><use href="#i-users"/></svg>Suppliers</a>
+    <a href="#payments" data-page="payments"><svg viewBox="0 0 24 24"><use href="#i-card"/></svg>Payments</a>
+    <a href="#stock" data-page="stock"><svg viewBox="0 0 24 24"><use href="#i-bars"/></svg>Stocks &amp; Consumption</a>
+    <div class="side-foot">
+      <div class="sync" id="sync">Connecting…</div>
+      <svg class="landscape" viewBox="0 0 220 380" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#landscape"/></svg>
+    </div>
+  </nav>
 
-<section class="kpis" id="kpis"></section>
+  <main>
+    <div id="error" class="error" hidden></div>
 
-<section class="grid">
-  <div class="card wide">
-    <h2>Daily net weight (kg) <span class="legend"><i class="c1"></i>IN <i class="c2"></i>OUT</span></h2>
-    <div id="trend" class="chart"></div>
-  </div>
-  <div class="card">
-    <h2>Net weight by product</h2>
-    <div id="products"></div>
-  </div>
-  <div class="card">
-    <h2>Vehicle arrivals by hour</h2>
-    <div id="hourly" class="chart"></div>
-  </div>
-  <div class="card">
-    <h2>Top suppliers / estates</h2>
-    <table id="suppliers"></table>
-  </div>
-  <div class="card">
-    <h2>Vehicles on site now <span class="badge" id="onsite-count"></span></h2>
-    <table id="onsite"></table>
-  </div>
-  <div class="card full">
-    <h2>Recent tickets</h2>
-    <div class="scroll"><table id="recent"></table></div>
-  </div>
-</section>
-<div id="tip"></div>
+    <!-- ============================== OVERVIEW ============================== -->
+    <section class="page grid" id="page-overview">
+      <article class="card a-purch">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-cart"/></svg>Last Date Purchasing</h2>
+        <div class="tiles" id="purchTiles"></div>
+      </article>
+
+      <article class="card a-supply">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-truck"/></svg>Last Date - Display Supply Status</h2>
+        <table class="supply">
+          <thead><tr><th>Supply Distance</th><th class="num">Total Firewood</th><th colspan="2" class="num">Supply %</th></tr></thead>
+          <tbody id="supplyRows"></tbody>
+        </table>
+      </article>
+
+      <article class="card a-pay">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-card"/></svg>Payment Status</h2>
+        <div class="tiles two">
+          <div class="tile"><div class="pill">Payment Made</div>
+            <div class="big-row"><svg viewBox="0 0 40 40" class="status-ic"><use href="#i-ok"/></svg><span class="big" id="payMade">–</span></div></div>
+          <div class="tile"><div class="pill">Outstanding Payment</div>
+            <div class="big-row"><svg viewBox="0 0 40 40" class="status-ic"><use href="#i-warn"/></svg><span class="big" id="payOut">–</span></div></div>
+        </div>
+      </article>
+
+      <article class="card a-stock">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-box"/></svg>Stock Status</h2>
+        <div class="tiles two">
+          <div class="tile"><div class="pill">Last Date Consumption</div><div class="big" id="lastCons">–</div></div>
+          <div class="tile"><div class="pill">Last Date Stock Balance</div><div class="big" id="stockBal">–</div></div>
+        </div>
+      </article>
+
+      <article class="card a-moist">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-drop"/></svg>Moisture Status</h2>
+        <div class="moist">
+          <div class="tile"><div class="pill">Last Date Moisture %</div><div class="big" id="lastMoist">–</div></div>
+          <div class="tile chart-tile"><div class="sub-h">Moisture % Trend - Monthly</div><div class="chart" id="chMoist"></div></div>
+        </div>
+      </article>
+
+      <article class="card a-month">
+        <h2 class="center"><svg viewBox="0 0 24 24"><use href="#i-bars"/></svg>Monthly Status</h2>
+        <div class="month-charts">
+          <div class="tile chart-tile"><div class="sub-h">Stock In vs Out - Monthly</div><div class="chart tall" id="chStock"></div></div>
+          <div class="tile chart-tile"><div class="sub-h">Payment Made - Monthly</div><div class="chart tall" id="chPay"></div></div>
+        </div>
+      </article>
+
+      <article class="card a-paysum">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-doc"/></svg>Payment Summary <small id="pendCount"></small></h2>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Vehicle No</th><th>Date</th><th class="num">Total Firewood KG</th><th class="num">Outstanding Amount</th><th class="c">Payment Status</th></tr></thead>
+            <tbody id="pendRows"></tbody>
+            <tfoot><tr><td>Total</td><td></td><td class="num" id="pendKg"></td><td class="num" id="pendAmt"></td><td></td></tr></tfoot>
+          </table>
+        </div>
+      </article>
+
+      <article class="card a-annual">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-trend"/></svg>Annual Status</h2>
+        <div class="tiles">
+          <div class="tile"><div class="t-name">Annual Consumption</div><svg viewBox="0 0 64 64" class="art"><use href="#a-tree"/></svg><div class="big" id="annCons">–</div></div>
+          <div class="tile"><div class="t-name">Annual Stock In</div><svg viewBox="0 0 64 64" class="art"><use href="#a-logs"/></svg><div class="big" id="annIn">–</div></div>
+          <div class="tile"><div class="t-name">Annual Outstanding</div><svg viewBox="0 0 64 64" class="art"><use href="#a-coins"/></svg><div class="big" id="annOut">–</div></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ============================== SUPPLIERS ============================= -->
+    <section class="page grid" id="page-suppliers" hidden>
+      <article class="card s-12">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-leaf2"/></svg>Firewood Purchased by Type (year)</h2>
+        <div class="tiles" id="supTypeTiles"></div>
+      </article>
+      <article class="card s-12">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-bars"/></svg>Top 10 Suppliers by Quantity (kg)</h2>
+        <div class="tile chart-tile"><div class="chart tall" id="chSup"></div></div>
+      </article>
+      <article class="card s-24">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-users"/></svg>Supplier Performance
+          <span class="tools"><input type="search" placeholder="Search supplier…" id="supSearch"><button data-csv="supTable">Export CSV</button></span></h2>
+        <div class="table-wrap tall"><table class="data" id="supTable"></table></div>
+      </article>
+    </section>
+
+    <!-- ============================== PAYMENTS ============================== -->
+    <section class="page grid" id="page-payments" hidden>
+      <article class="card s-12">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-card"/></svg>Payment Status (year)</h2>
+        <div class="tiles" id="payTiles"></div>
+      </article>
+      <article class="card s-12">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-bars"/></svg>Payment Made - Monthly</h2>
+        <div class="tile chart-tile"><div class="chart tall" id="chPay2"></div></div>
+      </article>
+      <article class="card s-24">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-doc"/></svg>Payment Details
+          <span class="tools">
+            <select id="payFilter"><option value="">All statuses</option><option>Pending</option><option>Partial</option><option>Paid</option></select>
+            <input type="search" placeholder="Vehicle, supplier, ticket…" id="paySearch"><button data-csv="payTable">Export CSV</button></span></h2>
+        <div class="table-wrap tall"><table class="data" id="payTable"></table></div>
+      </article>
+    </section>
+
+    <!-- ========================= STOCKS & CONSUMPTION ======================= -->
+    <section class="page grid" id="page-stock" hidden>
+      <article class="card s-24">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-box"/></svg>Stock Summary (year)</h2>
+        <div class="tiles" id="stockTiles"></div>
+      </article>
+      <article class="card s-12">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-bars"/></svg>Daily Stock In vs Consumption (last 30 days)</h2>
+        <div class="tile chart-tile"><div class="chart tall" id="chDaily"></div></div>
+      </article>
+      <article class="card s-12">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-trend"/></svg>Stock Balance Trend (kg)</h2>
+        <div class="tile chart-tile"><div class="chart tall" id="chBal"></div></div>
+      </article>
+      <article class="card s-24">
+        <h2><svg viewBox="0 0 24 24"><use href="#i-doc"/></svg>Monthly Stock Report <span class="tools"><button data-csv="stockTable">Export CSV</button></span></h2>
+        <div class="table-wrap"><table class="data" id="stockTable"></table></div>
+      </article>
+    </section>
+  </main>
+</div>
+
+<div id="tip" class="tip"></div>
+
+<!-- ============================ icon sprite ============================ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-leaf" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1565d8"/><stop offset="1" stop-color="#4fc3f7"/></linearGradient>
+    <linearGradient id="g-green" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2e9e3a"/><stop offset="1" stop-color="#9be15d"/></linearGradient>
+    <linearGradient id="g-mango" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#f59f00"/></linearGradient>
+    <linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6fe0" stop-opacity="0"/><stop offset=".45" stop-color="#9fd3ff"/><stop offset="1" stop-color="#d9f0ff"/></linearGradient>
+    <linearGradient id="g-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd54f"/><stop offset="1" stop-color="#e0a100"/></linearGradient>
+  </defs>
+  <symbol id="i-leaf" viewBox="0 0 48 48"><path fill="url(#g-leaf)" d="M42 6C22 6 8 14 8 30c0 4 1 7 3 10 3-10 10-18 21-23-9 6-15 14-18 25 3 1 6 2 9 2 15 0 21-15 19-38z"/></symbol>
+  <symbol id="i-leaf2" viewBox="0 0 24 24"><path fill="currentColor" d="M21 3C11 3 4 7 4 15c0 2 .5 3.5 1.5 5 1.5-5 5-9 10.5-11.5C11.5 11.5 8.5 15.5 7 21c1.5.5 3 1 4.5 1C19 22 22 14.5 21 3z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3" fill="#1565d8"/><rect x="3" y="5" width="18" height="5" rx="2" fill="#0d47a1"/><rect x="7" y="2.5" width="2" height="5" rx="1" fill="#0d47a1"/><rect x="15" y="2.5" width="2" height="5" rx="1" fill="#0d47a1"/><g fill="#fff"><rect x="6" y="12" width="3" height="2.4" rx=".5"/><rect x="10.5" y="12" width="3" height="2.4" rx=".5"/><rect x="15" y="12" width="3" height="2.4" rx=".5"/><rect x="6" y="16" width="3" height="2.4" rx=".5"/><rect x="10.5" y="16" width="3" height="2.4" rx=".5"/><rect x="15" y="16" width="3" height="2.4" rx=".5"/></g></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="7" r="3.5"/><circle cx="5" cy="9" r="2.5"/><circle cx="19" cy="9" r="2.5"/><path d="M5 20c0-4 3-7 7-7s7 3 7 7zM0 19c0-3 2-5 5-5 .8 0 1.5.1 2.1.4C5.6 15.6 4.5 17.2 4.2 19zM24 19c0-3-2-5-5-5-.8 0-1.5.1-2.1.4 1.5 1.2 2.6 2.8 2.9 4.6z"/></g></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><g fill="currentColor"><path d="M2 6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v2H2zm0 4h20v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm3 5v2h6v-2z"/></g></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><g fill="currentColor"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="6" width="4" height="15" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></g></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path fill="currentColor" d="M1 3h3.2l.8 3H22l-2.4 9H7.4L4.6 5H1zM9 19.5a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0zm11 0a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0zM9 9v3h2V9zm4 0v3h2V9zm4 0v3h1.4l.6-3z"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path fill="currentColor" d="M1 5h13v11H1zm14 3h4l4 4.5V16h-8zM5 18.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm14 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 3 6.5v11L12 22l9-4.5v-11zm0 2.3 6.4 3.2L12 10.7 5.6 7.5zM5 9.2l6 3v7.5l-6-3z"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13zm-3 13a3 3 0 0 0 3 3v2a5 5 0 0 1-5-5z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path fill="currentColor" d="M5 2h10l5 5v15H5zm9 1.5V8h4.5zM8 11v1.8h9V11zm0 3.5v1.8h9v-1.8zm0 3.5v1.8h6V18z"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><g fill="currentColor"><rect x="2" y="15" width="3.5" height="7" rx=".8"/><rect x="7.5" y="12" width="3.5" height="10" rx=".8"/><rect x="13" y="14" width="3.5" height="8" rx=".8"/><rect x="18.5" y="9" width="3.5" height="13" rx=".8"/><path d="M2 10 8 5l5 3 6-5h-3V1.5h6v6h-1.5V4.6l-7.4 6-5-3L3 11.5z"/></g></symbol>
+  <symbol id="i-ok" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#34b84a"/><circle cx="20" cy="20" r="18" fill="none" stroke="#c9f2cf" stroke-width="2"/><path d="m11 20.5 6 6 12-13" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#ff7a1a"/><circle cx="20" cy="20" r="18" fill="none" stroke="#ffd9bd" stroke-width="2"/><rect x="18" y="9" width="4" height="15" rx="2" fill="#fff"/><circle cx="20" cy="29.5" r="2.6" fill="#fff"/></symbol>
+  <symbol id="a-gliricidia" viewBox="0 0 64 64"><path fill="url(#g-green)" d="M30 60C14 58 4 46 8 30c10 6 18 16 22 30z"/><path fill="url(#g-green)" d="M34 58c2-18 12-30 26-34 2 16-8 32-26 34z" opacity=".85"/><path fill="#3fa34d" d="M32 60C26 46 20 38 12 32c9 4 16 12 20 22 2-10 8-20 20-26-10 8-16 18-20 32z"/></symbol>
+  <symbol id="a-mango" viewBox="0 0 64 64"><path fill="url(#g-green)" d="M36 16c6-10 18-12 24-10-4 8-14 12-24 10z"/><path fill="url(#g-mango)" d="M30 14c14 0 26 12 24 28-2 14-14 20-26 18C14 58 8 46 12 32c3-12 8-18 18-18z"/><ellipse cx="24" cy="30" rx="5" ry="9" fill="#fff" opacity=".35" transform="rotate(25 24 30)"/></symbol>
+  <symbol id="a-own" viewBox="0 0 64 64"><path fill="url(#g-green)" d="M56 8C32 8 12 20 12 42c0 5 1.5 9 4 12 4-14 14-24 28-30C32 32 24 42 20 56c4 1.5 8 2 12 2 20 0 28-22 24-50z"/></symbol>
+  <symbol id="a-tree" viewBox="0 0 64 64"><rect x="28" y="36" width="8" height="22" rx="2" fill="#8d5a2b"/><path d="M22 58h20" stroke="#6d8f3a" stroke-width="4" stroke-linecap="round"/><g fill="url(#g-green)"><circle cx="32" cy="20" r="13"/><circle cx="19" cy="30" r="11"/><circle cx="45" cy="30" r="11"/><circle cx="32" cy="34" r="11"/></g><circle cx="27" cy="15" r="4" fill="#fff" opacity=".25"/></symbol>
+  <symbol id="a-logs" viewBox="0 0 64 64"><g transform="rotate(-25 32 32)"><rect x="6" y="34" width="44" height="14" rx="7" fill="#a0612d"/><ellipse cx="50" cy="41" rx="6" ry="7" fill="#e7b37a" stroke="#8a4f22" stroke-width="2"/><rect x="12" y="18" width="44" height="14" rx="7" fill="#b8723a"/><ellipse cx="56" cy="25" rx="6" ry="7" fill="#f0c48e" stroke="#8a4f22" stroke-width="2"/><circle cx="56" cy="25" r="2.5" fill="none" stroke="#b97c43"/><circle cx="50" cy="41" r="2.5" fill="none" stroke="#b97c43"/></g></symbol>
+  <symbol id="a-coins" viewBox="0 0 64 64"><g stroke="#b8860b" stroke-width="1.5"><g fill="url(#g-gold)"><ellipse cx="22" cy="52" rx="14" ry="5"/><ellipse cx="22" cy="46" rx="14" ry="5"/><ellipse cx="22" cy="40" rx="14" ry="5"/><ellipse cx="22" cy="34" rx="14" ry="5"/><ellipse cx="44" cy="52" rx="14" ry="5"/><ellipse cx="44" cy="46" rx="14" ry="5"/><ellipse cx="44" cy="40" rx="14" ry="5"/><ellipse cx="44" cy="34" rx="14" ry="5"/><ellipse cx="44" cy="28" rx="14" ry="5"/><ellipse cx="33" cy="22" rx="14" ry="5"/><ellipse cx="33" cy="16" rx="14" ry="5"/></g></g></symbol>
+  <symbol id="landscape" viewBox="0 0 220 380">
+    <rect width="220" height="380" fill="url(#g-sky)"/>
+    <path d="M150 150c30-40 70-55 70-55-5 40-35 65-70 55z" fill="url(#g-green)" opacity=".9"/>
+    <path d="M40 210c10-50 45-80 45-80 8 45-15 80-45 80z" fill="url(#g-green)" opacity=".85"/>
+    <path d="M0 270 40 235l35 20 40-40 40 25 30-20 35 25v135H0z" fill="#4c8f5a" opacity=".55"/>
+    <path d="M0 295 50 262l45 22 45-28 45 22 35-12v114H0z" fill="#2f7d3f"/>
+    <path d="M0 325c40-20 90-25 130-12s70 5 90-5v72H0z" fill="#1f6a2f"/>
+    <g fill="#174f24">
+      <path d="M14 330l8-22 8 22z"/><path d="M34 322l9-26 9 26z"/><path d="M160 318l9-24 9 24z"/><path d="M184 324l8-20 8 20z"/>
+      <circle cx="78" cy="330" r="10"/><circle cx="96" cy="326" r="12"/><circle cx="118" cy="332" r="9"/><circle cx="140" cy="328" r="11"/>
+    </g>
+    <path d="M0 352c60-12 120-8 220-14v42H0z" fill="#13451f"/>
+    <g fill="#7a4a24"><rect x="18" y="352" width="34" height="7" rx="3.5"/><rect x="24" y="345" width="30" height="7" rx="3.5"/><rect x="150" y="356" width="40" height="7" rx="3.5"/></g>
+  </symbol>
+</defs>
+</svg>
+
+<script src="charts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
